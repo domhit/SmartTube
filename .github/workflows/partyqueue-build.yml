@@ -52,6 +52,27 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
 
+      - name: Resolve Gradle dependencies with retry
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Dependency resolution attempt $attempt of 4"
+
+            if ./gradlew dependencies --no-daemon; then
+              echo "Gradle dependencies resolved successfully"
+              exit 0
+            fi
+
+            if [ "$attempt" -eq 4 ]; then
+              echo "Dependency resolution failed after 4 attempts"
+              exit 1
+            fi
+
+            sleep_seconds=$((attempt * 60))
+            echo "Retrying in ${sleep_seconds} seconds..."
+            sleep "$sleep_seconds"
+          done
+          
       - name: Build signed Stbeta Release
         run: ./gradlew assembleStbetaRelease
 
