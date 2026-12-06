@@ -82,6 +82,7 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.VideoCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.base.OnItemLongPressedListener;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.GridFragmentHelper;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.LeanbackActivity;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.UriBackgroundManager;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.ProgressBarManager;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowPresenter;
@@ -149,6 +150,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
         if (getContext() == null) {
             throw new IllegalStateException("Can't create PlaybackFragment: the context is null");
+        }
+
+        if (ModernUi.isEnabled()) {
+            // Controls fade in rising a little instead of sliding up from the bottom of the screen
+            int shift = getResources().getDimensionPixelSize(R.dimen.modern_player_fade_translate_y);
+            setFadeTranslateY(shift, shift);
         }
 
         mSelectedVideoId = savedInstanceState != null ? savedInstanceState.getString(SELECTED_VIDEO_ID, null) : null;
@@ -522,7 +529,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         StoryboardSeekDataProvider.setSeekProvider(mPlayerGlue);
         hideControlsOverlay(true); // fix player ui not synced correctly
 
-        mIsUIAnimationsEnabled = getPlayerTweaksData().isUIAnimationsEnabled();
+        // Modern layout: short fade of the controls is part of the design (the tweak is off by default)
+        mIsUIAnimationsEnabled = getPlayerTweaksData().isUIAnimationsEnabled() || ModernUi.isEnabled();
 
         mExoPlayerController.setPlayerView(mPlayerGlue);
     }
@@ -560,6 +568,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         DateTimeView clock = getView().findViewById(R.id.global_time);
         clock.showDate(false);
         clock.setVisibility(getPlayerData().isGlobalClockEnabled() ? View.VISIBLE : View.GONE);
+        ModernPlayerClock.initialize(getView());
     }
 
     private void initializeGlobalEndingTime() {
@@ -1386,6 +1395,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mPlayerGlue.setControlsVisibility(true);
         }
 
+        ModernPlayerClock.update(getView(), true, getPlayerData(), mIsUIAnimationsEnabled);
+
         if (mPlaybackPresenter != null) {
             mPlaybackPresenter.onControlsShown(true);
         }
@@ -1405,6 +1416,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setControlsVisibility(false);
         }
+
+        ModernPlayerClock.update(getView(), false, getPlayerData(), mIsUIAnimationsEnabled);
 
         if (mPlaybackPresenter != null) {
             mPlaybackPresenter.onControlsShown(false);
