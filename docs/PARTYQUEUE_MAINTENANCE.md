@@ -10,7 +10,7 @@ This fork tracks `yuliskov/SmartTube` and keeps the PartyQueue REST API, playbac
 - Current tested SmartTube base: `32.97`
 - Current source `versionCode`: `2488`
 - Current PartyQueue integration version: `v1.1.0`
-- Last hardware-tested release: `partyqueue-32.97-v1.0.2`
+- Last hardware-tested release: `partyqueue-32.97-v1.1.0`
 - Update channel: `partyqueue-latest`
 - Downloader code: `7029871`
 - Tag format: `partyqueue-<smarttube-version>-v<partyqueue-version>`
@@ -202,3 +202,16 @@ Test device: Xiaomi 4k Gen2 Stick
 - Android MediaSession title and channel updates verified through ADB.
 - Artwork not independently verified.
 - SponsorBlock skip precision and long-term stability remain under observation.
+
+#### Final validation (2026-12-14)
+
+- GitHub Actions release build successful.
+- In-app update from the previous release successful.
+- Update channel `partyqueue-latest` verified.
+- Extended playback test on Xiaomi 4K Gen2 Stick successful.
+- PartyQueue REST API, queue continuation and playback events verified.
+- SponsorBlock skip events verified.
+- Modern UI and PartyQueue settings verified.
+- MediaSession title and channel updates verified through ADB.
+- Artwork and SponsorBlock timing improvements remain under observation.
+- PartyQueue v1.1.0 accepted as stable.
