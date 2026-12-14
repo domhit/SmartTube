@@ -116,10 +116,13 @@ jobs:
           Based on SmartTube Beta ${VERSION_NAME}.
 
           ## PartyQueue additions
-          - REST API based on upstream PR #5797
-          - Playback events: video_started, video_ended, user_skip and SponsorBlock
-          - PartyQueue device settings and connection test
-          - Signed PartyQueue self-update channel
+           - REST API based on upstream PR #5797
+           - Playback events: video_started, video_ended, user_skip and SponsorBlock
+           - PartyQueue device settings and connection test
+           - Signed PartyQueue self-update channel
+           - Modern UI (upstream PR #6615): optional redesigned navigation, search, channels, Shorts and player
+           - MediaSession (upstream PR #6423): video title, channel and artwork metadata
+           - SponsorBlock (upstream PR #6525): 250 ms polling and predictive skipping
 
           ## Installation
 
@@ -133,7 +136,7 @@ jobs:
           - Existing PartyQueue SmartTube installations should use the built-in updater.
 
           ## Permanent download
-          https://github.com/${GITHUB_REPOSITORY}/releases/download/partyqueue-prerelease-latest/SmartTube_PartyQueue_latest.apk
+          https://github.com/${GITHUB_REPOSITORY}/releases/download/partyqueue-latest/SmartTube_PartyQueue_latest.apk
 
           Android versionCode: ${VERSION_CODE}
           EOF

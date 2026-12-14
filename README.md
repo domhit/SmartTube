@@ -499,3 +499,26 @@ A: No, this is not possible. SmartTube does not have any code to display ads. Ad
 
 
 
+
+## PartyQueue v1.1.0 (SmartTube 32.97)
+
+This fork extends SmartTube with the PartyQueue REST API, playback events and community enhancements.
+
+### Community enhancements
+
+- **Modern UI (PR #6615):** Optional redesigned navigation, search, channels, Shorts and player controls.
+- **MediaSession (PR #6423):** Video title, channel and artwork metadata.
+- **SponsorBlock (PR #6525):** 250 ms polling and playback-speed-aware predictive skipping.
+
+### PartyQueue integration
+
+- REST API for external playback and queue control.
+- Playback events: `video_started`, `video_ended`, `user_skip` and `sponsorblock_skip`.
+- PartyQueue device settings and connection test.
+- Signed in-app updates through `partyqueue-latest`.
+
+### Release
+
+- SmartTube: 32.97
+- PartyQueue: v1.1.0
+- Android versionCode: 2488

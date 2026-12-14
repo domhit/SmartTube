@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.playback;
 
+import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
 import android.media.session.PlaybackState;
 import android.os.Build.VERSION;
 import android.os.Bundle;
@@ -31,6 +33,11 @@ import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowPresenter;
 import androidx.leanback.widget.RowPresenter.ViewHolder;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.RequestManager;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.request.target.CustomTarget;
+import com.bumptech.glide.request.transition.Transition;
 import com.github.vkay94.dtpv.DoubleTapPlayerAdapter;
 import com.github.vkay94.dtpv.DoubleTapPlayerView;
 import com.github.vkay94.dtpv.youtube.YouTubeOverlay;
@@ -65,6 +72,7 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.Restore
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
+import com.liskovsoft.smartyoutubetv2.common.utils.ClickbaitRemover;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.smartyoutubetv2.tv.adapter.VideoGroupObjectAdapter;
@@ -74,6 +82,7 @@ import com.liskovsoft.smartyoutubetv2.tv.presenter.VideoCardPresenter;
 import com.liskovsoft.smartyoutubetv2.tv.presenter.base.OnItemLongPressedListener;
 import com.liskovsoft.smartyoutubetv2.tv.ui.browse.video.GridFragmentHelper;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.LeanbackActivity;
+import com.liskovsoft.smartyoutubetv2.tv.ui.common.ModernUi;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.UriBackgroundManager;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc.ProgressBarManager;
 import com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks.PlaybackTransportRowPresenter;
@@ -102,6 +111,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private static final String SELECTED_VIDEO_ID = "SelectedVideoId";
     private static final int UPDATE_DELAY_MS = 100;
     private static final int SUGGESTIONS_START_INDEX = 1;
+    private static final String THUMBNAIL_URL_FORMAT = "https://i.ytimg.com/vi/%s/hqdefault.jpg";
+    private static final int ART_MAX_SIZE_PX = 512; // the framework downscales it to ~320dp anyway
     private VideoPlayerGlue mPlayerGlue;
     private SimpleExoPlayer mPlayer;
     private PlaybackPresenter mPlaybackPresenter;
@@ -120,9 +131,17 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     private boolean mIsEngineBlocked;
     private MediaSessionCompat mMediaSession;
     private MediaSessionConnector mMediaSessionConnector;
+    private String mArtUrl;
+    private String mArtFailedUrl;
+    private Bitmap mArtBitmap;
+    private CustomTarget<Bitmap> mArtTarget;
+    private RequestManager mArtRequests;
+    private MediaMetadataCompat mMetadata;
+    private final Runnable mInvalidateMetadataTask = this::invalidateMetadata;
     private DoubleTapPlayerAdapter mDoubleTapPlayerAdapter;
     private YouTubeOverlay mYouTubeOverlay;
     private Boolean mIsControlsShownPreviously;
+    private ModernShortsPlayer mShortsPlayer;
     private Video mPendingFocus;
     private String mSelectedVideoId;
 
@@ -132,6 +151,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
         if (getContext() == null) {
             throw new IllegalStateException("Can't create PlaybackFragment: the context is null");
+        }
+
+        if (ModernUi.isEnabled()) {
+            // Controls fade in rising a little instead of sliding up from the bottom of the screen
+            int shift = getResources().getDimensionPixelSize(R.dimen.modern_player_fade_translate_y);
+            setFadeTranslateY(shift, shift);
         }
 
         mSelectedVideoId = savedInstanceState != null ? savedInstanceState.getString(SELECTED_VIDEO_ID, null) : null;
@@ -416,6 +441,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mRowsSupportFragment.getBridgeAdapter().getPresenterMapper().clear();
             mRowsSupportFragment = null;
         }
+        Utils.removeCallbacks(mInvalidateMetadataTask);
+        clearArtBitmap();
+        mArtFailedUrl = null;
+        mMetadata = null;
         if (mMediaSessionConnector != null) {
             mMediaSessionConnector.setPlayer(null);
             mMediaSessionConnector.setControlDispatcher(null);
@@ -501,7 +530,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         StoryboardSeekDataProvider.setSeekProvider(mPlayerGlue);
         hideControlsOverlay(true); // fix player ui not synced correctly
 
-        mIsUIAnimationsEnabled = getPlayerTweaksData().isUIAnimationsEnabled();
+        // Modern layout: short fade of the controls is part of the design (the tweak is off by default)
+        mIsUIAnimationsEnabled = getPlayerTweaksData().isUIAnimationsEnabled() || ModernUi.isEnabled();
 
         mExoPlayerController.setPlayerView(mPlayerGlue);
     }
@@ -539,6 +569,14 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         DateTimeView clock = getView().findViewById(R.id.global_time);
         clock.showDate(false);
         clock.setVisibility(getPlayerData().isGlobalClockEnabled() ? View.VISIBLE : View.GONE);
+        ModernPlayerClock.initialize(getView());
+
+        if (getView().findViewById(R.id.shorts_overlay) == null) { // view may be recreated
+            mShortsPlayer = ModernShortsPlayer.create(this, getView());
+            if (mShortsPlayer != null) {
+                mExoPlayerController.setOnVideoLoaded(mShortsPlayer::onVideoLoaded);
+            }
+        }
     }
 
     private void initializeGlobalEndingTime() {
@@ -631,6 +669,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         // NOTE: Don't set to null. This won't disable a notifications but makes them empty.
         mMediaSessionConnector.setMediaMetadataProvider(player -> {
             if (getVideo() == null) {
+                mMetadata = null;
                 return null;
             }
 
@@ -641,11 +680,20 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, getVideo().getTitleFull());
             metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, getVideo().getAuthor());
             metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, Helpers.toString(getVideo().getSecondTitleFull()));
-            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, getVideo().getCardImageUrl());
-            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, getVideo().getCardImageUrl());
+            String artUrl = getArtUrl(getVideo());
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, artUrl);
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_ART_URI, artUrl);
+            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, artUrl);
+            // Launcher "now playing" card reads only bitmaps
+            Bitmap artBitmap = mMediaSession.isActive() ? getArtBitmap(artUrl) : null;
+            if (artBitmap != null) {
+                metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, artBitmap);
+            }
+
             metadataBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, getDurationMs());
 
-            return metadataBuilder.build();
+            mMetadata = metadataBuilder.build();
+            return mMetadata;
         });
 
         mMediaSessionConnector.setQueueNavigator(new BackboneQueueNavigator() {
@@ -845,6 +893,128 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mPlayerGlue.setSubtitle(video.getSecondTitleFull() != null ? createSubtitle(video) : "...");
             mPlayerGlue.setVideo(video);
         }
+
+        // Title and author may arrive after the playback start (video opened by id)
+        if (video != null && isMetadataChanged(video)) {
+            invalidateMetadata();
+        }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setVideo(video);
+        }
+    }
+
+    // NOTE: setVideo is called often (e.g. on every key press). Keep in sync with the metadata provider.
+    private boolean isMetadataChanged(Video video) {
+        return mMetadata == null ||
+                !TextUtils.equals(mMetadata.getString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID), video.videoId) ||
+                !TextUtils.equals(mMetadata.getString(MediaMetadataCompat.METADATA_KEY_TITLE), video.getTitleFull()) ||
+                !TextUtils.equals(mMetadata.getString(MediaMetadataCompat.METADATA_KEY_ARTIST), video.getAuthor()) ||
+                !TextUtils.equals(mMetadata.getString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE), Helpers.toString(video.getSecondTitleFull())) ||
+                !TextUtils.equals(mMetadata.getString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI), getArtUrl(video));
+    }
+
+    private void invalidateMetadata() {
+        if (mMediaSessionConnector != null) {
+            mMediaSessionConnector.invalidateMediaSessionMetadata();
+        }
+    }
+
+    /**
+     * Same image as the video card or the plain thumbnail if it failed to load
+     */
+    private String getArtUrl(Video video) {
+        String plainUrl = getPlainArtUrl(video);
+        int thumbQuality = getMainUIData().getThumbQuality();
+
+        String artUrl;
+        if (!TextUtils.isEmpty(video.getCardImageUrl())) {
+            artUrl = ClickbaitRemover.updateThumbnail(video, thumbQuality);
+        } else if (video.isLive || video.isUpcoming) {
+            artUrl = plainUrl; // no start/middle/end frames
+        } else {
+            artUrl = ClickbaitRemover.updateThumbnail(plainUrl, thumbQuality);
+        }
+
+        return TextUtils.equals(artUrl, mArtFailedUrl) ? plainUrl : artUrl;
+    }
+
+    private static String getPlainArtUrl(Video video) {
+        String cardImageUrl = video.cardImageUrl;
+        if (!TextUtils.isEmpty(cardImageUrl) || video.videoId == null) {
+            return cardImageUrl;
+        }
+        return String.format(THUMBNAIL_URL_FORMAT, video.videoId);
+    }
+
+    private Bitmap getArtBitmap(String artUrl) {
+        if (!TextUtils.equals(artUrl, mArtUrl)) {
+            loadArtBitmap(artUrl);
+        }
+
+        return mArtBitmap;
+    }
+
+    private void loadArtBitmap(String artUrl) {
+        clearArtBitmap();
+
+        mArtUrl = artUrl;
+
+        if (TextUtils.isEmpty(artUrl) || getContext() == null) {
+            return;
+        }
+
+        mArtTarget = new CustomTarget<Bitmap>(ART_MAX_SIZE_PX, ART_MAX_SIZE_PX) {
+            @Override
+            public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                if (mArtTarget != this) {
+                    return; // previous video
+                }
+
+                mArtBitmap = resource;
+
+                // NOTE: Glide forbids starting or clearing a load from a target callback
+                Utils.post(mInvalidateMetadataTask);
+            }
+
+            @Override
+            public void onLoadCleared(@Nullable Drawable placeholder) {
+                if (mArtTarget == this) {
+                    mArtBitmap = null;
+                }
+            }
+
+            @Override
+            public void onLoadFailed(@Nullable Drawable errorDrawable) {
+                if (mArtTarget != this || getVideo() == null || TextUtils.equals(artUrl, getPlainArtUrl(getVideo()))) {
+                    return;
+                }
+
+                mArtFailedUrl = artUrl;
+                Utils.post(mInvalidateMetadataTask);
+            }
+        };
+
+        mArtRequests = Glide.with(getContext().getApplicationContext()); // FIX: "You cannot start a load for a destroyed activity"
+        mArtRequests
+                .asBitmap()
+                .load(artUrl)
+                .centerInside()
+                .disallowHardwareConfig() // the bitmap is parceled
+                // Cache makes app crashing on old android versions
+                .diskCacheStrategy(VERSION.SDK_INT > 21 ? DiskCacheStrategy.ALL : DiskCacheStrategy.NONE)
+                .into(mArtTarget);
+    }
+
+    private void clearArtBitmap() {
+        if (mArtTarget != null && mArtRequests != null) {
+            mArtRequests.clear(mArtTarget);
+        }
+
+        mArtTarget = null;
+        mArtBitmap = null;
+        mArtUrl = null;
+
     }
 
     @Override
@@ -1225,6 +1395,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
 
     @Override
     public void showControlsOverlay(boolean runAnimation) {
+        if (mShortsPlayer != null && mShortsPlayer.blocksControls()) {
+            return;
+        }
+
         super.showControlsOverlay(mIsUIAnimationsEnabled);
 
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.
@@ -1238,6 +1412,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
             mPlayerGlue.setControlsVisibility(true);
         }
 
+        ModernPlayerClock.update(getView(), true, getPlayerData(), mIsUIAnimationsEnabled);
+
         if (mPlaybackPresenter != null) {
             mPlaybackPresenter.onControlsShown(true);
         }
@@ -1249,6 +1425,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
     public void hideControlsOverlay(boolean runAnimation) {
         super.hideControlsOverlay(mIsUIAnimationsEnabled);
 
+        if (mShortsPlayer != null) {
+            mShortsPlayer.onControlsHidden();
+        }
+
         // Do throttle. Called so many times. Rely on boxing because initial state is unknown.
         if (mIsControlsShownPreviously != null && !mIsControlsShownPreviously) {
             return;
@@ -1257,6 +1437,8 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setControlsVisibility(false);
         }
+
+        ModernPlayerClock.update(getView(), false, getPlayerData(), mIsUIAnimationsEnabled);
 
         if (mPlaybackPresenter != null) {
             mPlaybackPresenter.onControlsShown(false);
@@ -1322,6 +1504,10 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setButtonState(buttonId, buttonState);
         }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setButtonState(buttonId, buttonState);
+        }
     }
 
     @Override
@@ -1329,6 +1515,24 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (mPlayerGlue != null) {
             mPlayerGlue.setChannelIcon(iconUrl);
         }
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.setChannelIcon(iconUrl);
+        }
+    }
+
+    @Override
+    protected void onVideoSizeChanged(int width, int height) {
+        super.onVideoSizeChanged(width, height);
+
+        if (mShortsPlayer != null) {
+            mShortsPlayer.onVideoSizeChanged(width, height);
+        }
+    }
+
+    @Override
+    protected boolean onInterceptKey(KeyEvent event) {
+        return mShortsPlayer != null && mShortsPlayer.onKey(event);
     }
 
     @Override
