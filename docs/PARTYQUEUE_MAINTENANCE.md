@@ -111,8 +111,8 @@ Historical PartyQueue implementation checkpoints are preserved through release t
 - In-app update from versionCode 2476 successful.
 - Connection test: HTTP 200.
 - REST control and playback events verified.
-- An earlier JSON parsing error could not be reproduced during the successful update. Root cause remains unknown.
-
+- JSON parsing error traced to an outdated update channel returning an incompatible   response. The active PartyQueue update channel is `partyqueue-latest`. In-app updates to 32.86 and 32.97 subsequently succeeded.
+  
 ### SmartTube 32.97 / PartyQueue v1.0.2
 
 - Android versionCode: `2487`
