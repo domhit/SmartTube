@@ -8,8 +8,8 @@ This fork tracks `yuliskov/SmartTube` and keeps the PartyQueue REST API, playbac
 - Fork: `https://github.com/domhit/SmartTube.git`
 - Maintained PartyQueue branch: `partyqueue-api`
 - Current tested SmartTube base: `32.97`
-- Current source `versionCode`: `2487`
-- Current PartyQueue integration version: `v1.0.2`
+- Current source `versionCode`: `2488`
+- Current PartyQueue integration version: `v1.1.0`
 - Last hardware-tested release: `partyqueue-32.97-v1.0.2`
 - Update channel: `partyqueue-latest`
 - Downloader code: `7029871`
@@ -122,6 +122,19 @@ Historical PartyQueue implementation checkpoints are preserved through release t
 - GitHub Actions signed StbetaRelease build successful.
 - PartyQueue integration version unchanged.
 
+### SmartTube 32.97 / PartyQueue v1.1.0
+
+- Android versionCode: `2488`
+- Release: `partyqueue-32.97-v1.1.0`
+- Update channel: `partyqueue-latest`
+
+#### New features
+
+- PR #6423: Improved Android MediaSession metadata with video title, channel and artwork.
+- PR #6525: SponsorBlock polling every 250 ms with playback-speed-aware lookahead.
+- PR #6615: Optional modern UI with floating navigation, hero previews, redesigned search, channel pages, Shorts and player controls.
+- PR #6613: Not integrated separately; metadata refresh is already handled by PR #6423.
+
 ### Release policy
 
 A successful build alone does not qualify a release as hardware-tested.
@@ -176,3 +189,16 @@ The former partyqueue-prerelease-latest channel was retired after all maintained
 - `.github/workflows/partyqueue-build.yml`
 
 Never replace the signing key during a routine upstream update. A different key prevents Android from installing the new APK as an update.
+
+#### Hardware validation
+
+Test device: Xiaomi 4k Gen2 Stick
+
+- GitHub Actions signed release build successful.
+- PartyQueue REST API and connection test successful.
+- Playback events verified: video_started, video_ended and sponsorblock_skip.
+- Automatic queue continuation and prefetch verified.
+- Modern UI and PartyQueue settings accessible.
+- Android MediaSession title and channel updates verified through ADB.
+- Artwork not independently verified.
+- SponsorBlock skip precision and long-term stability remain under observation.
