@@ -7,9 +7,10 @@ This fork tracks `yuliskov/SmartTube` and keeps the PartyQueue REST API, playbac
 - Upstream remote: `https://github.com/yuliskov/SmartTube.git`
 - Fork: `https://github.com/domhit/SmartTube.git`
 - Maintained PartyQueue branch: `partyqueue-api`
-- Current tested SmartTube base: `32.85`
-- Current source `versionCode`: `2475`
-- Last hardware-tested release: `partyqueue-32.85-v1.0.0-beta1`
+- Current tested SmartTube base: `32.97`
+- Current source `versionCode`: `2487`
+- Current PartyQueue integration version: `v1.0.2`
+- Last hardware-tested release: `partyqueue-32.97-v1.0.2`
 - Update channel: `partyqueue-latest`
 - Downloader code: `7029871`
 - Tag format: `partyqueue-<smarttube-version>-v<partyqueue-version>`
@@ -87,12 +88,45 @@ git submodule update --init --recursive
 8. When the port is ready, publish the intended PartyQueue release tag and test the upgrade from the preceding installed PartyQueue build through SmartTube's built-in updater. Do not replace the installed app manually for this migration test.
 
 9. Hardware validate REST, queue control and PartyQueue Events. At minimum verify `video_started`, `user_skip`, `sponsorblock_skip`, settings persistence, HTTP 200 connection test, and a normal playback transition.
+    
+10. After successful hardware validation, merge `update/partyqueue-<version>` into `partyqueue-api`. Prefer a fast-forward merge when possible.
 
-10. Update this maintenance document with the tested SmartTube version and `versionCode`.
-
-11. Merge `update/partyqueue-<version>` into `partyqueue-api`, require another green build, then delete the temporary update branch locally and remotely.
+11. Update this maintenance document with the tested SmartTube version, Android `versionCode`, PartyQueue integration version, release tag and hardware validation results. Commit and push the maintained branch. Require a green GitHub Actions build before deleting the temporary update branch locally and remotely.
 
 Historical PartyQueue implementation checkpoints are preserved through release tags and Git commit history rather than permanent feature/port branches.
+
+## Hardware-tested release history
+
+### SmartTube 32.85 / PartyQueue v1.0.1
+
+- Android versionCode: `2476`
+- Release: `partyqueue-32.85-v1.0.1`
+- In-app update from versionCode 2475 successful.
+- PartyQueue REST API and playback events functional.
+
+### SmartTube 32.86 / PartyQueue v1.0.2
+
+- Android versionCode: `2477`
+- Release: `partyqueue-32.86-v1.0.2`
+- In-app update from versionCode 2476 successful.
+- Connection test: HTTP 200.
+- REST control and playback events verified.
+- An earlier JSON parsing error could not be reproduced during the successful update. Root cause remains unknown.
+
+### SmartTube 32.97 / PartyQueue v1.0.2
+
+- Android versionCode: `2487`
+- Release: `partyqueue-32.97-v1.0.2`
+- In-app update from SmartTube 32.86 successful.
+- REST API and playback events verified.
+- GitHub Actions signed StbetaRelease build successful.
+- PartyQueue integration version unchanged.
+
+### Release policy
+
+A successful build alone does not qualify a release as hardware-tested.
+
+The maintained `partyqueue-api` branch is updated only after successful in-app migration and PartyQueue functionality testing.
 
 ## Mandatory validation
 
@@ -107,9 +141,17 @@ Historical PartyQueue implementation checkpoints are preserved through release t
 
 ## Versioning and releases
 
-Every update release needs a strictly higher Android `versionCode`. `versionName` follows upstream SmartTube; the Git tag carries the PartyQueue integration version.
+Every update release needs a strictly higher Android `versionCode` than the preceding published release.
 
-Example: `partyqueue-32.85-v1.0.0-beta1`
+`versionName` follows upstream SmartTube.
+
+The PartyQueue integration version is maintained independently of the SmartTube version. It is increased only when the PartyQueue REST API, playback events, settings or other PartyQueue-specific functionality changes.
+
+An upstream-only SmartTube update retains the existing PartyQueue integration version.
+
+Example: `partyqueue-32.97-v1.0.2`
+
+The release tag therefore identifies both the SmartTube core version and the PartyQueue integration version.
 
 ```bash
 git tag -a partyqueue-<smarttube-version>-v<partyqueue-version> -m "SmartTube <smarttube-version> PartyQueue <partyqueue-version>"
